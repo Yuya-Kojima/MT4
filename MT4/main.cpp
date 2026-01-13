@@ -1595,6 +1595,83 @@ Matrix4x4 DirectoinToDirection(const Vector3 &from, const Vector3 &to) {
   return result;
 }
 
+struct Quaternion {
+  float x, y, z, w;
+};
+
+/// <summary>
+/// クォータニオンの正規化
+/// </summary>
+/// <param name="q">クォータニオン</param>
+/// <returns>長さが1に正規化されたクォータニオン</returns>
+Quaternion Normalize(const Quaternion &q) {
+
+  float lenSq = q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w;
+
+  // 長さが0なら単位クォータニオンを返す
+  if (lenSq <= 0.0f) {
+    return {0.0f, 0.0f, 0.0f, 1.0f};
+  }
+
+  // 正規化
+  float invLen = 1.0f / std::sqrt(lenSq);
+
+  return {q.x * invLen, q.y * invLen, q.z * invLen, q.w * invLen};
+}
+
+/// <summary>
+/// クォータニオンの乗算関数,
+/// q = a * b,
+/// b 回転した後に a 回転する
+/// </summary>
+/// <param name="a"></param>
+/// <param name="b"></param>
+/// <returns> a * b </returns>
+Quaternion Multiply(const Quaternion &a, const Quaternion &b) {
+  Quaternion r;
+  r.w = a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z;
+  r.x = a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y;
+  r.y = a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x;
+  r.z = a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w;
+  return r;
+}
+
+// 単位Quaternionを返す
+Quaternion IdentityQuaternion() { return Quaternion{0.0f, 0.0f, 0.0f, 1.0f}; }
+
+// 共役Quaternionを返す
+Quaternion Conjugate(const Quaternion &quaternion) {
+  return Quaternion{-quaternion.x, -quaternion.y, -quaternion.z, quaternion.w};
+}
+
+// Quaternionのノルムを返す
+float Norm(const Quaternion &quaternion) {
+  return std::sqrt(quaternion.x * quaternion.x + quaternion.y * quaternion.y +
+                   quaternion.z * quaternion.z + quaternion.w * quaternion.w);
+}
+
+Quaternion Inverse(const Quaternion &quaternion) {
+  float n2 = quaternion.x * quaternion.x + quaternion.y * quaternion.y +
+             quaternion.z * quaternion.z + quaternion.w * quaternion.w;
+
+  if (n2 == 0.0f) {
+    return IdentityQuaternion();
+  }
+
+  Quaternion conj = Conjugate(quaternion);
+  return Quaternion{conj.x / n2, conj.y / n2, conj.z / n2, conj.w / n2};
+}
+
+void QuaternionLinePrintf(int x, int y, const Quaternion &q,
+                          const char *label) {
+  Novice::ScreenPrintf(x, y, "%6.2f %6.2f %6.2f %6.2f : %s", q.x, q.y, q.z, q.w,
+                       label);
+}
+
+void FloatLinePrintf(int x, int y, float value, const char *label) {
+  Novice::ScreenPrintf(x, y, "%6.2f                    : %s", value, label);
+}
+
 // Windowsアプリでのエントリーポイント(main関数)
 int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 
@@ -1605,14 +1682,18 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
   char keys[256] = {0};
   char preKeys[256] = {0};
 
-  Vector3 from0 = Normalize({1.0f, 0.7f, 0.5f});
-  Vector3 to0 = -from0;
-  Vector3 from1 = Normalize({-0.6f, 0.9f, 0.2f});
-  Vector3 to1 = Normalize({0.4f, 0.7f, -0.5f});
-  Matrix4x4 rotateMatrix0 = DirectoinToDirection(
-      Normalize({1.0f, 0.0f, 0.0f}), Normalize({-1.0f, 0.0f, 0.0f}));
-  Matrix4x4 rotateMatrix1 = DirectoinToDirection(from0, to0);
-  Matrix4x4 rotateMatrix2 = DirectoinToDirection(from1, to1);
+  Quaternion q1 = {2.0f, 3.0f, 4.0f, 1.0f};
+  Quaternion q2 = {1.0f, 3.0f, 5.0f, 2.0f};
+
+  Quaternion identity = IdentityQuaternion();
+  Quaternion conj = Conjugate(q1);
+  Quaternion inv = Inverse(q1);
+  Quaternion normal = Normalize(q1);
+
+  Quaternion mul1 = Multiply(q1, q2);
+  Quaternion mul2 = Multiply(q2, q1);
+
+  float norm = Norm(q1);
 
   // ウィンドウの×ボタンが押されるまでループ
   while (Novice::ProcessMessage() == 0) {
@@ -1635,9 +1716,23 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
     /// ↓描画処理ここから
     ///
 
-    MatrixScreenPrintf(0, 0, rotateMatrix0);
-    MatrixScreenPrintf(0, kRowHeight * 5, rotateMatrix1);
-    MatrixScreenPrintf(0, kRowHeight * 10, rotateMatrix2);
+    int y = 0;
+    int dy = 20;
+
+    QuaternionLinePrintf(0, y, identity, "Identity");
+    y += dy;
+    QuaternionLinePrintf(0, y, conj, "Conjugate");
+    y += dy;
+    QuaternionLinePrintf(0, y, inv, "Inverse");
+    y += dy;
+    QuaternionLinePrintf(0, y, normal, "Normalize");
+    y += dy;
+    QuaternionLinePrintf(0, y, mul1, "Multiply(q1, q2)");
+    y += dy;
+    QuaternionLinePrintf(0, y, mul2, "Multiply(q2, q1)");
+    y += dy;
+
+    FloatLinePrintf(0, y, norm, "Norm");
 
     ///
     /// ↑描画処理ここまで
