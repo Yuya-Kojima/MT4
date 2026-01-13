@@ -205,6 +205,15 @@ Vector3 Transform(const Vector3 &vector, const Matrix4x4 &matrix) {
   return result;
 }
 
+Matrix4x4 MakeIdentity4x4() {
+  Matrix4x4 result{};
+  result.m[0][0] = 1.0f;
+  result.m[1][1] = 1.0f;
+  result.m[2][2] = 1.0f;
+  result.m[3][3] = 1.0f;
+  return result;
+}
+
 Matrix4x4 MakeRotateXMatrix(const float x) {
 
   Matrix4x4 rotateX;
@@ -625,10 +634,14 @@ Vector3 Perpendicular(const Vector3 &vector) {
 }
 
 Vector3 Normalize(const Vector3 &vector) {
-
+  const float kEps = 1e-6f;
   float length = Length(vector);
 
   Vector3 result;
+
+  if (length < kEps) {
+    return {0.0f, 0.0f, 0.0f};
+  }
 
   result = {vector.x / length, vector.y / length, vector.z / length};
 
@@ -1492,6 +1505,96 @@ Matrix4x4 MakeRotateAxisAngle(const Vector3 &axis, float angle) {
   return result;
 }
 
+Matrix4x4 DirectoinToDirection(const Vector3 &from, const Vector3 &to) {
+
+  Vector3 u = Normalize(from);
+  Vector3 v = Normalize(to);
+
+  float c = Dot(u, v); // cosθ
+
+  Vector3 crossUV = Cross(u, v);
+  float s = Length(crossUV); // sinθ
+
+  float t = 1.0f - c;
+
+  if (s < 1e-6f) {
+
+    // 同方向
+    if (c > 0.0f) {
+      return MakeIdentity4x4();
+    }
+
+    Vector3 n;
+    if (u.x != 0.0f || u.y != 0.0f) {
+      n = Normalize(Vector3{u.y, -u.x, 0.0f});
+    } else {
+      n = Normalize(Vector3{u.z, 0.0f, -u.x});
+    }
+
+    c = -1.0f;
+    s = 0.0f;
+    t = 1.0f - c;
+
+    Matrix4x4 result{};
+
+    // 1行目
+    result.m[0][0] = t * n.x * n.x + c;
+    result.m[1][0] = t * n.x * n.y;
+    result.m[2][0] = t * n.x * n.z;
+    result.m[3][0] = 0.0f;
+
+    // 2行目
+    result.m[0][1] = t * n.x * n.y;
+    result.m[1][1] = t * n.y * n.y + c;
+    result.m[2][1] = t * n.y * n.z;
+    result.m[3][1] = 0.0f;
+
+    // 3行目
+    result.m[0][2] = t * n.x * n.z;
+    result.m[1][2] = t * n.y * n.z;
+    result.m[2][2] = t * n.z * n.z + c;
+    result.m[3][2] = 0.0f;
+
+    // 4行目
+    result.m[0][3] = 0.0f;
+    result.m[1][3] = 0.0f;
+    result.m[2][3] = 0.0f;
+    result.m[3][3] = 1.0f;
+
+    return result;
+  }
+
+  Vector3 n = Normalize(crossUV);
+
+  Matrix4x4 result{};
+
+  // 1行目
+  result.m[0][0] = t * n.x * n.x + c;       // R00
+  result.m[1][0] = t * n.x * n.y - s * n.z; // R01
+  result.m[2][0] = t * n.x * n.z + s * n.y; // R02
+  result.m[3][0] = 0.0f;
+
+  // 2行目
+  result.m[0][1] = t * n.x * n.y + s * n.z; // R10
+  result.m[1][1] = t * n.y * n.y + c;       // R11
+  result.m[2][1] = t * n.y * n.z - s * n.x; // R12
+  result.m[3][1] = 0.0f;
+
+  // 3行目
+  result.m[0][2] = t * n.x * n.z - s * n.y; // R20
+  result.m[1][2] = t * n.y * n.z + s * n.x; // R21
+  result.m[2][2] = t * n.z * n.z + c;       // R22
+  result.m[3][2] = 0.0f;
+
+  // 4行目
+  result.m[0][3] = 0.0f;
+  result.m[1][3] = 0.0f;
+  result.m[2][3] = 0.0f;
+  result.m[3][3] = 1.0f;
+
+  return result;
+}
+
 // Windowsアプリでのエントリーポイント(main関数)
 int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 
@@ -1502,9 +1605,14 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
   char keys[256] = {0};
   char preKeys[256] = {0};
 
-  Vector3 axis = Normalize({1.0f, 1.0f, 1.0f});
-  float angle = 0.44f;
-  Matrix4x4 rotateMatrix = MakeRotateAxisAngle(axis, angle);
+  Vector3 from0 = Normalize({1.0f, 0.7f, 0.5f});
+  Vector3 to0 = -from0;
+  Vector3 from1 = Normalize({-0.6f, 0.9f, 0.2f});
+  Vector3 to1 = Normalize({0.4f, 0.7f, -0.5f});
+  Matrix4x4 rotateMatrix0 = DirectoinToDirection(
+      Normalize({1.0f, 0.0f, 0.0f}), Normalize({-1.0f, 0.0f, 0.0f}));
+  Matrix4x4 rotateMatrix1 = DirectoinToDirection(from0, to0);
+  Matrix4x4 rotateMatrix2 = DirectoinToDirection(from1, to1);
 
   // ウィンドウの×ボタンが押されるまでループ
   while (Novice::ProcessMessage() == 0) {
@@ -1527,7 +1635,9 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
     /// ↓描画処理ここから
     ///
 
-    MatrixScreenPrintf(0, 0, rotateMatrix);
+    MatrixScreenPrintf(0, 0, rotateMatrix0);
+    MatrixScreenPrintf(0, kRowHeight * 5, rotateMatrix1);
+    MatrixScreenPrintf(0, kRowHeight * 10, rotateMatrix2);
 
     ///
     /// ↑描画処理ここまで
