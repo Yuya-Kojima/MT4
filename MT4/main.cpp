@@ -1672,6 +1672,74 @@ void FloatLinePrintf(int x, int y, float value, const char *label) {
   Novice::ScreenPrintf(x, y, "%6.2f                    : %s", value, label);
 }
 
+void VectorScreenPrintf(int x, int y, Vector3 vector, const char *label) {
+  Novice::ScreenPrintf(x, y, "%6.2f %6.2f %6.2f        : %s", vector.x,
+                       vector.y, vector.z, label);
+}
+
+// 任意軸回転を表すQuaternionの生成
+Quaternion MakeRotateAxisAngleQuaternion(const Vector3 &axis, float angle) {
+  float half = angle * 0.5f;
+  float s = std::sin(half);
+  return {axis.x * s, axis.y * s, axis.z * s, std::cos(half)};
+}
+
+// ベクトルをQuaternionで回転させた結果のベクトル
+Vector3 RotateVector(const Vector3 &v, const Quaternion &q) {
+
+  Quaternion qv{v.x, v.y, v.z, 0.0f};
+  Quaternion qInv{-q.x, -q.y, -q.z, q.w};
+
+  Quaternion t = Multiply(q, qv);
+  Quaternion r = Multiply(t, qInv);
+
+  return {r.x, r.y, r.z};
+}
+
+// Quaternionから回転行列を求める
+Matrix4x4 MakeRotateMatrix(const Quaternion &q) {
+
+  const float x = q.x;
+  const float y = q.y;
+  const float z = q.z;
+  const float w = q.w;
+
+  const float xx = x * x;
+  const float yy = y * y;
+  const float zz = z * z;
+  const float xy = x * y;
+  const float xz = x * z;
+  const float yz = y * z;
+  const float wx = w * x;
+  const float wy = w * y;
+  const float wz = w * z;
+
+  Matrix4x4 m{};
+
+  // 行ベクトル × 行列 前提（Novice / この課題仕様）
+  m.m[0][0] = 1.0f - 2.0f * (yy + zz);
+  m.m[0][1] = 2.0f * (xy + wz);
+  m.m[0][2] = 2.0f * (xz - wy);
+  m.m[0][3] = 0.0f;
+
+  m.m[1][0] = 2.0f * (xy - wz);
+  m.m[1][1] = 1.0f - 2.0f * (xx + zz);
+  m.m[1][2] = 2.0f * (yz + wx);
+  m.m[1][3] = 0.0f;
+
+  m.m[2][0] = 2.0f * (xz + wy);
+  m.m[2][1] = 2.0f * (yz - wx);
+  m.m[2][2] = 1.0f - 2.0f * (xx + yy);
+  m.m[2][3] = 0.0f;
+
+  m.m[3][0] = 0.0f;
+  m.m[3][1] = 0.0f;
+  m.m[3][2] = 0.0f;
+  m.m[3][3] = 1.0f;
+
+  return m;
+}
+
 // Windowsアプリでのエントリーポイント(main関数)
 int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 
@@ -1682,18 +1750,15 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
   char keys[256] = {0};
   char preKeys[256] = {0};
 
-  Quaternion q1 = {2.0f, 3.0f, 4.0f, 1.0f};
-  Quaternion q2 = {1.0f, 3.0f, 5.0f, 2.0f};
+  Quaternion rotation = MakeRotateAxisAngleQuaternion(
+      Normalize(Vector3{1.0f, 0.4f, -0.2f}), 0.45f);
 
-  Quaternion identity = IdentityQuaternion();
-  Quaternion conj = Conjugate(q1);
-  Quaternion inv = Inverse(q1);
-  Quaternion normal = Normalize(q1);
+  Vector3 pointY = {2.1f, -0.9f, 1.3f};
 
-  Quaternion mul1 = Multiply(q1, q2);
-  Quaternion mul2 = Multiply(q2, q1);
+  Matrix4x4 rotateMatrix = MakeRotateMatrix(rotation);
 
-  float norm = Norm(q1);
+  Vector3 rotateByQuaternion = RotateVector(pointY, rotation);
+  Vector3 rotateByMatrix = Transform(pointY, rotateMatrix);
 
   // ウィンドウの×ボタンが押されるまでループ
   while (Novice::ProcessMessage() == 0) {
@@ -1716,23 +1781,11 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
     /// ↓描画処理ここから
     ///
 
-    int y = 0;
-    int dy = 20;
-
-    QuaternionLinePrintf(0, y, identity, "Identity");
-    y += dy;
-    QuaternionLinePrintf(0, y, conj, "Conjugate");
-    y += dy;
-    QuaternionLinePrintf(0, y, inv, "Inverse");
-    y += dy;
-    QuaternionLinePrintf(0, y, normal, "Normalize");
-    y += dy;
-    QuaternionLinePrintf(0, y, mul1, "Multiply(q1, q2)");
-    y += dy;
-    QuaternionLinePrintf(0, y, mul2, "Multiply(q2, q1)");
-    y += dy;
-
-    FloatLinePrintf(0, y, norm, "Norm");
+    QuaternionLinePrintf(0, kRowHeight * 0, rotation, " : rotation");
+    MatrixScreenPrintf(0, kRowHeight * 1, rotateMatrix);
+    VectorScreenPrintf(0, kRowHeight * 6, rotateByQuaternion,
+                       " : rotateByQuaternion");
+    VectorScreenPrintf(0, kRowHeight * 7, rotateByMatrix, " : rotateByMatrix");
 
     ///
     /// ↑描画処理ここまで
