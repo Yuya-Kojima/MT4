@@ -1740,6 +1740,59 @@ Matrix4x4 MakeRotateMatrix(const Quaternion &q) {
   return m;
 }
 
+float Dot(const Quaternion &q0, const Quaternion &q1) {
+
+  float result;
+
+  result = q0.x * q1.x + q0.y * q1.y + q0.z * q1.z + q0.w * q1.w;
+
+  return result;
+}
+
+Quaternion Slerp(const Quaternion &q0, const Quaternion &q1, float t) {
+
+  t = std::clamp(t, 0.0f, 1.0f);
+
+  Quaternion a = Normalize(q0);
+  Quaternion b = Normalize(q1);
+
+  float dot = Dot(a, b);
+
+  if (dot < 0.0f) {
+    b.x = -b.x;
+    b.y = -b.y;
+    b.z = -b.z;
+    b.w = -b.w;
+    dot = -dot;
+  }
+
+  dot = std::clamp(dot, -1.0f, 1.0f);
+
+  const float kEps = 1e-6f;
+  if (1.0f - dot < kEps) {
+    Quaternion r;
+    r.x = (1.0f - t) * a.x + t * b.x;
+    r.y = (1.0f - t) * a.y + t * b.y;
+    r.z = (1.0f - t) * a.z + t * b.z;
+    r.w = (1.0f - t) * a.w + t * b.w;
+    return Normalize(r);
+  }
+
+  float theta = std::acos(dot);
+  float sinTheta = std::sin(theta);
+
+  float scale0 = std::sin((1.0f - t) * theta) / sinTheta;
+  float scale1 = std::sin(t * theta) / sinTheta;
+
+  Quaternion r;
+  r.x = scale0 * a.x + scale1 * b.x;
+  r.y = scale0 * a.y + scale1 * b.y;
+  r.z = scale0 * a.z + scale1 * b.z;
+  r.w = scale0 * a.w + scale1 * b.w;
+
+  return Normalize(r);
+}
+
 // Windowsアプリでのエントリーポイント(main関数)
 int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 
@@ -1750,15 +1803,16 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
   char keys[256] = {0};
   char preKeys[256] = {0};
 
-  Quaternion rotation = MakeRotateAxisAngleQuaternion(
-      Normalize(Vector3{1.0f, 0.4f, -0.2f}), 0.45f);
+  Quaternion rotation0 =
+      MakeRotateAxisAngleQuaternion({0.71f, 0.71f, 0.0f}, 0.3f);
+  Quaternion rotation1 =
+      MakeRotateAxisAngleQuaternion({0.71f, 0.0f, 0.71f}, 3.141592f);
 
-  Vector3 pointY = {2.1f, -0.9f, 1.3f};
-
-  Matrix4x4 rotateMatrix = MakeRotateMatrix(rotation);
-
-  Vector3 rotateByQuaternion = RotateVector(pointY, rotation);
-  Vector3 rotateByMatrix = Transform(pointY, rotateMatrix);
+  Quaternion interpolate0 = Slerp(rotation0, rotation1, 0.0f);
+  Quaternion interpolate1 = Slerp(rotation0, rotation1, 0.3f);
+  Quaternion interpolate2 = Slerp(rotation0, rotation1, 0.5f);
+  Quaternion interpolate3 = Slerp(rotation0, rotation1, 0.7f);
+  Quaternion interpolate4 = Slerp(rotation0, rotation1, 1.0f);
 
   // ウィンドウの×ボタンが押されるまでループ
   while (Novice::ProcessMessage() == 0) {
@@ -1781,11 +1835,16 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
     /// ↓描画処理ここから
     ///
 
-    QuaternionLinePrintf(0, kRowHeight * 0, rotation, " : rotation");
-    MatrixScreenPrintf(0, kRowHeight * 1, rotateMatrix);
-    VectorScreenPrintf(0, kRowHeight * 6, rotateByQuaternion,
-                       " : rotateByQuaternion");
-    VectorScreenPrintf(0, kRowHeight * 7, rotateByMatrix, " : rotateByMatrix");
+    QuaternionLinePrintf(10, 20, interpolate0,
+                         "interpolate0, Slerp(q0, q1, 0.0f)");
+    QuaternionLinePrintf(10, 40, interpolate1,
+                         "interpolate1, Slerp(q0, q1, 0.3f)");
+    QuaternionLinePrintf(10, 60, interpolate2,
+                         "interpolate2, Slerp(q0, q1, 0.5f)");
+    QuaternionLinePrintf(10, 80, interpolate3,
+                         "interpolate3, Slerp(q0, q1, 0.7f)");
+    QuaternionLinePrintf(10, 100, interpolate4,
+                         "interpolate4, Slerp(q0, q1, 1.0f)");
 
     ///
     /// ↑描画処理ここまで
